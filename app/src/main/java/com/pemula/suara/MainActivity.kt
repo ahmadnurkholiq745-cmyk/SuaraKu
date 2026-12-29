@@ -516,7 +516,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             )
 
-            val textBox = LinearLayout(this).apply {
+            val textBox = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(12), dp(112), dp(12))
