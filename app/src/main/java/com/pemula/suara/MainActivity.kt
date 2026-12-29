@@ -140,6 +140,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private var isUiReady = false
     private var isTtsReady = false
     private var isSpeaking = false
     private var isExportingWav = false
@@ -207,7 +208,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val animTick = object : Runnable {
         override fun run() {
-            if (!isSpeaking) return
+            if (!isSpeaking || !isUiReady) return
             waveformView.advance()
             val elapsed = (System.currentTimeMillis() - playbackStartMs).coerceAtLeast(0L)
             val total = playbackEstDurationMs.coerceAtLeast(1000L)
@@ -256,6 +257,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         setupSystemBars()
         setContentView(buildRootUi())
+        isUiReady = true
+
         syncSlidersToState()
         updateCharCounter()
         updateBottomMeta()
@@ -504,7 +507,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 C_PURPLE,
                 1f
             )
-            clipToOutline = true
 
             addView(
                 HeroBackdropView(this@MainActivity),
@@ -514,7 +516,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             )
 
-            val textBox = LinearLayout(this@MainActivity).apply {
+            val textBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(12), dp(112), dp(12))
@@ -612,6 +614,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun switchTab(index: Int) {
+        if (!isUiReady) return
         activeTab = index
         tabContainers.forEachIndexed { i, panel ->
             panel.visibility = if (i == index) View.VISIBLE else View.GONE
@@ -686,7 +689,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
         }
 
-        // Card 1: Workspace
         val wsCard = makeCard()
         wsCard.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -718,7 +720,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         })
 
-        // 1. Bahasa & Suara
         wsCard.addView(sectionLabel("1. Pilih Bahasa & Suara", 14))
         val langVoiceRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -731,13 +732,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         langVoiceRow.addView(voiceSel.first, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f))
         wsCard.addView(langVoiceRow)
 
-        // 2. Gaya & Preset
         wsCard.addView(sectionLabel("2. Pilih Gaya & Nada"))
         val presetSel = makeSelectorField("sparkle", Color.parseColor("#FBBF24"), presets[selectedPresetIndex].name) { showPresetDialog() }
         tvPresetValue = presetSel.second
         wsCard.addView(presetSel.first)
 
-        // 3. Masukkan Teks
         val inputLabelRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -781,7 +780,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    updateCharCounter()
+                    if (isUiReady) updateCharCounter()
                 }
             })
         }
@@ -809,7 +808,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         editorBox.addView(toolRow)
         wsCard.addView(editorBox)
 
-        // Example chips
         val chipScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
@@ -844,7 +842,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         chipScroll.addView(chipRow)
         wsCard.addView(chipScroll)
 
-        // Main CTA Button
         val ctaBtn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -875,7 +872,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wsCard.addView(ctaBtn)
         tab.addView(wsCard)
 
-        // Card 2: Preview & Export
         val prevCard = makeCard()
         prevCard.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1006,7 +1002,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         tab.addView(prevCard)
 
-        // Card 3: Kontrol Suara
         val ctrlCard = makeCard()
         ctrlCard.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1034,34 +1029,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         })
 
-        val speedRow = buildSliderControl("Kecepatan Bicara", 15, { p ->
+        val speedRow = buildSliderControl("Kecepatan Bicara", 15) { p ->
             speechRate = roundTenth(0.5f + p * 0.1f)
             val txt = String.format(Locale.US, "%.1fx", speechRate)
-            tvSpeedVal.text = txt
-            tvSpeedBadge.text = txt
-        })
+            if (isUiReady) {
+                tvSpeedVal.text = txt
+                tvSpeedBadge.text = txt
+            }
+        }
         sbSpeed = speedRow.first; tvSpeedVal = speedRow.second
         ctrlCard.addView(speedRow.third)
 
-        val pitchRow = buildSliderControl("Nada / Pitch", 15, { p ->
+        val pitchRow = buildSliderControl("Nada / Pitch", 15) { p ->
             speechPitch = roundTenth(0.5f + p * 0.1f)
-            tvPitchVal.text = String.format(Locale.US, "%.1fx", speechPitch)
-        })
+            if (isUiReady) {
+                tvPitchVal.text = String.format(Locale.US, "%.1fx", speechPitch)
+            }
+        }
         sbPitch = pitchRow.first; tvPitchVal = pitchRow.second
         ctrlCard.addView(pitchRow.third)
 
-        val volRow = buildSliderControl("Volume", 9, { p ->
+        val volRow = buildSliderControl("Volume", 9) { p ->
             val pct = 10 + p * 10
             speechVolume = pct / 100f
-            tvVolumeVal.text = "$pct%"
-        })
+            if (isUiReady) {
+                tvVolumeVal.text = "$pct%"
+            }
+        }
         sbVolume = volRow.first; tvVolumeVal = volRow.second
         ctrlCard.addView(volRow.third)
 
-        val pauseRow = buildSliderControl("Jeda Antar Kalimat", 8, { p ->
+        val pauseRow = buildSliderControl("Jeda Antar Kalimat", 8) { p ->
             pauseMs = p * 100
-            tvPauseVal.text = String.format(Locale.US, "%.1fs", pauseMs / 1000f)
-        })
+            if (isUiReady) {
+                tvPauseVal.text = String.format(Locale.US, "%.1fs", pauseMs / 1000f)
+            }
+        }
         sbPause = pauseRow.first; tvPauseVal = pauseRow.second
         ctrlCard.addView(pauseRow.third)
 
@@ -1194,7 +1197,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         })
 
-        // Dashed recording panel matching mockup aesthetic
         val dropBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1327,7 +1329,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         sttCard.addView(actRow)
         tab.addView(sttCard)
 
-        // Export card matching mockup
         val expCard = makeCard()
         expCard.addView(TextView(this).apply {
             text = "Ekspor Hasil Transkrip"
@@ -1421,7 +1422,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
 
-            // Top hairline divider baked via drawable layer
             background = GradientDrawable().apply {
                 setColor(C_BAR)
                 setStroke(dp(1), C_BORDER)
@@ -1483,10 +1483,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // ---------- TTS Logic ----------
-
     override fun onInit(status: Int) {
         runOnUiThread {
+            if (!isUiReady) return@runOnUiThread
             if (status == TextToSpeech.SUCCESS) {
                 isTtsReady = true
                 attachTtsListener()
@@ -1523,6 +1522,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun handleTtsError(utteranceId: String?) {
         runOnUiThread {
+            if (!isUiReady) return@runOnUiThread
             if (utteranceId != null && utteranceId == pendingWavUtteranceId) {
                 pendingWavUtteranceId = null
                 pendingWavFile?.delete()
@@ -1537,13 +1537,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun applyTtsLanguage() {
-        if (!::tts.isInitialized) return
+        if (!::tts.isInitialized || !isUiReady) return
         val locale = Locale.forLanguageTag(selectedLangTag)
         val result = tts.setLanguage(locale)
         tvLangValue.text = getLangLabel(selectedLangTag)
-        if (::tvTranscriptLangBadge.isInitialized) {
-            tvTranscriptLangBadge.text = "Bahasa aktif: ${getLangLabel(selectedLangTag)}"
-        }
+        tvTranscriptLangBadge.text = "Bahasa aktif: ${getLangLabel(selectedLangTag)}"
 
         availableVoices = try {
             val all = tts.voices ?: emptySet()
@@ -1651,6 +1649,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun syncSlidersToState() {
+        if (!isUiReady) return
         sbSpeed.progress = ((speechRate - 0.5f) * 10f).toInt().coerceIn(0, sbSpeed.max)
         sbPitch.progress = ((speechPitch - 0.5f) * 10f).toInt().coerceIn(0, sbPitch.max)
         sbVolume.progress = ((speechVolume * 100f - 10f) / 10f).toInt().coerceIn(0, sbVolume.max)
@@ -1724,6 +1723,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun onPlaybackFinished(statusText: String = "Selesai membacakan • Siap!", dotColor: Int = C_GREEN) {
+        if (!isUiReady) return
         isSpeaking = false
         mainHandler.removeCallbacks(animTick)
         waveformView.setAnimating(false)
@@ -1744,8 +1744,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try { tts.voice = v } catch (_: Exception) {}
         }
     }
-
-    // ---------- Export Audio & Files ----------
 
     private fun exportWav() {
         if (!isTtsReady) {
@@ -1812,6 +1810,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 null
             }
             runOnUiThread {
+                if (!isUiReady) return@runOnUiThread
                 isExportingWav = false
                 if (savedPath != null) {
                     setBottomStatus("Tersimpan: $name", C_GREEN)
@@ -1921,8 +1920,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // ---------- Speech to Text ----------
-
     private fun startSpeechToText() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -1964,8 +1961,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val count = transcriptSegments.size
         tvSegmentInfo.text = "$count segmen"
     }
-
-    // ---------- Subtitle & Formatting ----------
 
     private fun splitSentences(text: String): List<String> {
         val raw = text.split(Regex("(?<=[.!?\\n])\\s+"))
@@ -2068,8 +2063,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun roundTenth(v: Float): Float =
         kotlin.math.round(v * 10f) / 10f
 
-    // ---------- Projects Storage ----------
-
     private fun saveProject(type: String, text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -2146,7 +2139,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun renderProjects() {
-        if (!::projectListContainer.isInitialized) return
+        if (!isUiReady) return
         projectListContainer.removeAllViews()
         tvProjectHeaderInfo.text = "${projects.size} project tersimpan di HP"
 
@@ -2252,22 +2245,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    // ---------- Helpers ----------
-
     private fun updateCharCounter() {
+        if (!isUiReady) return
         val len = etInput.text?.length ?: 0
         tvCharCount.text = "$len / $MAX_TEXT_LEN"
     }
 
     private fun updateBottomMeta() {
-        val label = "${projects.size} Project"
-        if (::tvHeaderCount.isInitialized) tvHeaderCount.text = label
-        if (::tvBottomMeta.isInitialized) {
-            tvBottomMeta.text = "Mode Offline • ${projects.size} project tersimpan"
-        }
+        if (!isUiReady) return
+        tvHeaderCount.text = "${projects.size} Project"
+        tvBottomMeta.text = "Mode Offline • ${projects.size} project tersimpan"
     }
 
     private fun setBottomStatus(message: String, dotColor: Int) {
+        if (!isUiReady) return
         tvBottomStatus.text = message
         statusDot.background = solidBox(dotColor, 6f)
     }
@@ -2319,10 +2310,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
-        if (isSpeaking) mainHandler.post(animTick)
+        if (isSpeaking && isUiReady) mainHandler.post(animTick)
     }
 
     override fun onDestroy() {
+        isUiReady = false
         mainHandler.removeCallbacksAndMessages(null)
         if (::tts.isInitialized) {
             tts.stop()
@@ -2330,8 +2322,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         super.onDestroy()
     }
-
-    // ---------- Custom Drawn Studio Views ----------
 
     private class LogoMarkView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -2378,14 +2368,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val w = width.toFloat()
             val h = height.toFloat()
 
-            // Soft glowing ambient orbs
             paint.style = Paint.Style.FILL
-            paint.color = Color.parseColor("#2A D946EF".replace(" ", ""))
+            paint.color = Color.parseColor("#2AD946EF")
             canvas.drawCircle(w * 0.80f, h * 0.50f, h * 0.65f, paint)
             paint.color = Color.parseColor("#226D28D9")
             canvas.drawCircle(w * 0.22f, h * 0.15f, h * 0.70f, paint)
 
-            // Studio equalizer bars on right side
             val barXStart = w * 0.67f
             val barCount = 12
             val barW = w * 0.011f
@@ -2402,7 +2390,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 canvas.drawRoundRect(rect, barW, barW, paint)
             }
 
-            // Stylized studio microphone silhouette
             val cx = w * 0.82f
             val cy = h * 0.44f
             val mw = h * 0.24f
@@ -2452,7 +2439,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val density = resources.displayMetrics.density
             val centerGap = 44f * density
 
-            // Halo glow rings behind play button
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * density
             paint.color = Color.parseColor(if (animating) "#66C084FC" else "#338B5CF6")
